@@ -641,6 +641,10 @@ class Templating:
 
 
     def get_mail_subject_and_body(self, data):
+        from globaleaks.jobs.deepstone_digest import CASE_TYPES, NATIVE_TYPES, CASE, NATIVE
+        if data['type'] in CASE_TYPES:
+            # Never render identifiers, case fields, links, or even the tenant name.
+            return CASE, ''
         subject_template = ''
         body_template = ''
 
@@ -667,4 +671,6 @@ class Templating:
                 # Falling back to plaintext would defeat the recipient's PGP key.
                 body = ""
 
+        if data['type'] in NATIVE_TYPES:
+            subject = NATIVE + subject
         return subject, body
