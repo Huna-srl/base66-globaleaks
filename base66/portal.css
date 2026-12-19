@@ -3,6 +3,9 @@
  * Supersedes footer.css; no JS, network requests or security-setting changes.
  * Preserve the native Tor text, download link and dynamic copyable onion
  * address, including keyboard order, focus and behavior.
+ * PILOT ONLY: combined GlobaLeaks attribution and modification notice.
+ * Do not use for production until the rights holder confirms equivalence
+ * under AGPLv3 additional terms 7(b)/(c); otherwise restore d71b5e3c.
  */
 #PrivacyBadge {
   background: #f5f7fa;
@@ -140,4 +143,12 @@
     margin-inline-start: 0;
     text-align: left;
   }
+}
+
+/* Combined attribution for the private pilot only. Retain the native credit
+ * whenever either of the two expected links is absent (or :has is unsupported).
+ * Never hide the actual source-code notice or the linked GlobaLeaks name.
+ */
+#FooterBox:has(#CustomFooter markdown > p:nth-child(2) > a[href="https://globaleaks.org/"] strong):has(#CustomFooter markdown > p:nth-child(2) > a[href="https://github.com/Huna-srl/base66-globaleaks/blob/e09ba6ded946f4c99aa4980383a115ef58e4d893/base66/README.md"]) #AttributionClause {
+  display: none;
 }
