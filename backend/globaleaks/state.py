@@ -235,12 +235,19 @@ class StateClass(ObjectDict, metaclass=Singleton):
         self.exceptions_email_count = 0
 
     def sendmail(self, tid, to_address, subject, body):
+        from globaleaks.jobs.deepstone_digest import NATIVE, settings_ready
+        if not subject.startswith(NATIVE):
+            # No direct unclassified message may reach the provider.
+            return succeed(False)
+        subject = subject[len(NATIVE):]
         if self.settings.disable_notifications:
             return succeed(True)
 
         if self.tenants[tid].cache.mode != 'default':
             tid = 1
 
+        if not settings_ready(self.tenants[tid].cache.notification):
+            return succeed(False)
         return sendmail(tid,
                         self.tenants[tid].cache.notification.smtp_server,
                         self.tenants[tid].cache.notification.smtp_port,
