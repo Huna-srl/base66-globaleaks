@@ -35,6 +35,8 @@ def MIME_mail_build(src_name, src_mail, dest_name, dest_mail, mail_subject, mail
     multipart['To'] = Header(dest_name.encode(), 'UTF-8').encode() + " <" + dest_mail + ">"
     multipart['From'] = Header(src_name.encode(), 'UTF-8').encode() + " <" + src_mail + ">"
     multipart['X-Mailer'] = "fnord"
+    if src_mail == 'app@base66studio.it':
+        multipart['X-SMTPAPI'] = '{"filters":{"opentrack":{"settings":{"enable":0}},"clicktrack":{"settings":{"enable":0}}}}'
     multipart.attach(MIMEText(mail_body.encode(), 'plain', 'UTF-8'))
     return BytesIO(multipart.as_bytes())  # pylint: disable=no-member
 
