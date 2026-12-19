@@ -47,16 +47,22 @@ def patch_sources(upstream, adapter):
     n = upstream['jobs/notification.py'].decode() + '\n\nfrom globaleaks.jobs.deepstone_digest import patch_spool\npatch_spool(Notification)\n'
     s = upstream['state.py'].decode()
     s = replace_once(s, '    def sendmail(self, tid, to_address, subject, body):\n', '''    def sendmail(self, tid, to_address, subject, body):
-        from globaleaks.jobs.deepstone_digest import NATIVE, settings_ready
+        from globaleaks.jobs.deepstone_digest import NATIVE, settings_ready, smtp_notification
         if not subject.startswith(NATIVE):
             # No direct unclassified message may reach the provider.
             return succeed(False)
         subject = subject[len(NATIVE):]
 ''')
-    s = replace_once(s, '        return sendmail(tid,\n', '''        if not settings_ready(self.tenants[tid].cache.notification):
+    s = replace_once(s, '        return sendmail(tid,\n', '''        notification = smtp_notification(self)
+        if not settings_ready(notification):
             return succeed(False)
         return sendmail(tid,
 ''')
+    # Keep the originating tenant's identity and native mail behavior. Only
+    # its SMTP transport comes from the root service configuration.
+    for field in ('smtp_server', 'smtp_port', 'smtp_security', 'smtp_authentication',
+                  'smtp_username', 'smtp_password', 'smtp_source_email'):
+        s = replace_once(s, 'self.tenants[tid].cache.notification.' + field, 'notification.' + field)
     m = replace_once(upstream['utils/mail.py'].decode(), "    multipart['X-Mailer'] = \"fnord\"\n", '''    multipart['X-Mailer'] = "fnord"
     if src_mail == 'app@base66studio.it':
         multipart['X-SMTPAPI'] = '{"filters":{"opentrack":{"settings":{"enable":0}},"clicktrack":{"settings":{"enable":0}}}}'

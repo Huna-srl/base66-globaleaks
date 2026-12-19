@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from email import policy
 from email.parser import BytesParser
 import json
+import textwrap
 import sqlite3
 from pathlib import Path
 import sys
@@ -46,6 +47,66 @@ class DigestTests(unittest.TestCase):
             c = smtp.return_value.__enter__.return_value
             self.assertEqual([x[0] for x in c.method_calls], ['ehlo','starttls','ehlo','login','send_message'])
             self.assertEqual(c.send_message.call_args.kwargs['to_addrs'], ['r@example.org'])
+
+    def test_native_transport_uses_root_and_keeps_origin(self):
+        # Exercise the actual overlay generator against a minimal fixture with
+        # the same upstream source anchors, without loading the GL runtime.
+        fixture = {
+            'rest/api.py': b'def missing():\n    if True:\n        if True:\n            e = errors.ResourceNotFound\n',
+            'jobs/notification.py': b'class Notification: pass\n',
+            'utils/templating.py': b'class Renderer:\n    def get_mail_subject_and_body(self, data):\n        return subject, body\n',
+            'utils/mail.py': b"""def mail():\n    multipart['X-Mailer'] = "fnord"\n""",
+            'state.py': textwrap.dedent("""\
+                class State:
+                    def sendmail(self, tid, to_address, subject, body):
+                        if self.settings.disable_notifications:
+                            return succeed(True)
+                        if self.tenants[tid].cache.mode != 'default':
+                            tid = 1
+                        return sendmail(tid,
+                                        self.tenants[tid].cache.notification.smtp_server,
+                                        self.tenants[tid].cache.notification.smtp_port,
+                                        self.tenants[tid].cache.notification.smtp_security,
+                                        self.tenants[tid].cache.notification.smtp_authentication,
+                                        self.tenants[tid].cache.notification.smtp_username,
+                                        self.tenants[tid].cache.notification.smtp_password,
+                                        self.tenants[tid].cache.name,
+                                        self.tenants[tid].cache.notification.smtp_source_email,
+                                        to_address,
+                                        self.tenants[tid].cache.name + ' - ' + subject,
+                                        body,
+                                        self.tenants[1].cache.anonymize_outgoing_connections,
+                                        self.settings.socks_socket)
+                """).encode(),
+        }
+        with patch.object(overlay, 'FILES', {k:overlay.blob_sha(v) for k,v in fixture.items()}):
+            generated = overlay.patch_sources(fixture, '')
+        transport = MagicMock(return_value=True)
+        scope = {'succeed': lambda x:x, 'sendmail':transport}
+        exec(generated['state.py'], scope)
+        state = scope['State']()
+        n = types.SimpleNamespace(smtp_server='smtp.sendgrid.net', smtp_port=587,
+            smtp_security='TLS', smtp_authentication=True, smtp_username='apikey',
+            smtp_password='FAKE_ROOT_TEST_KEY', smtp_source_email=digest.SENDER)
+        def site(name, notification, mode='default'):
+            return types.SimpleNamespace(cache=types.SimpleNamespace(name=name,
+                notification=notification, mode=mode, anonymize_outgoing_connections=False))
+        state.tenants = {1:site('Base66', n), 2:site('IAM', None), 3:site('Ligeam', None)}
+        state.settings = types.SimpleNamespace(disable_notifications=False, socks_socket=None)
+        with patch.dict(sys.modules, {'globaleaks.jobs.deepstone_digest':digest}):
+            for tid, name in ((2,'IAM'),(3,'Ligeam')):
+                addr = f'{tid}@example.org'
+                self.assertTrue(state.sendmail(tid, addr, digest.NATIVE+'Activation', 'synthetic'))
+                transport.assert_called_with(tid, 'smtp.sendgrid.net', 587, 'TLS',
+                    True, 'apikey', 'FAKE_ROOT_TEST_KEY', name, digest.SENDER,
+                    addr, name+' - Activation', 'synthetic', False, None)
+            transport.reset_mock()
+            self.assertFalse(state.sendmail(2, 'a@example.org', 'unclassified', 'test'))
+            n.smtp_password = ''
+            self.assertFalse(state.sendmail(2, 'a@example.org', digest.NATIVE+'Activation', 'test'))
+            transport.assert_not_called()
+        self.assertIs(digest.smtp_notification(state), n)
+        self.assertIsNone(digest.smtp_notification(types.SimpleNamespace(tenants={})))
 
     def test_exact_upstream_guard(self):
         with self.assertRaises(ValueError):
@@ -111,7 +172,7 @@ class DigestSpoolTests(unittest.TestCase):
         with patch.dict(sys.modules, modules), patch.object(threads, 'deferToThread', lambda f,*a: defer.succeed(f(*a))):
             digest.patch_spool(Job)
         self.job = Job()
-        self.job.state = types.SimpleNamespace(tenants={2:types.SimpleNamespace(cache=types.SimpleNamespace(mode='default',notification='tenant2')),
+        self.job.state = types.SimpleNamespace(tenants={1:types.SimpleNamespace(cache=types.SimpleNamespace(mode='default',notification='root')),2:types.SimpleNamespace(cache=types.SimpleNamespace(mode='default',notification='tenant2')),
             3:types.SimpleNamespace(cache=types.SimpleNamespace(mode='default',notification='tenant3'))},
             settings=types.SimpleNamespace(disable_notifications=False), sendmail=MagicMock(side_effect=lambda *a:defer.succeed(True)))
         self.day = datetime(2026,12,21,16,0,tzinfo=timezone.utc)
@@ -145,21 +206,39 @@ class DigestSpoolTests(unittest.TestCase):
         self.add(2,'a@example.org',date=self.day.replace(tzinfo=None,minute=1))
         self.assertEqual(self.spool(self.day.replace(hour=15)),[])
         self.job.state.sendmail.assert_called_once_with(2,'a@example.org',digest.NATIVE+'Account','SYNTHETIC')
-        self.assertCountEqual(self.spool(self.day), [('tenant2','a@example.org'),('tenant3','b@example.org')])
+        self.assertCountEqual(self.spool(self.day), [('root','a@example.org'),('root','b@example.org')])
         self.assertEqual(self.spool(self.day.replace(minute=10)),[])
-        self.assertEqual(self.spool(self.day.replace(day=22)), [('tenant2','a@example.org')])
+        self.assertEqual(self.spool(self.day.replace(day=22)), [('root','a@example.org')])
         self.assertFalse(self.health.call_args.args[0]) # legacy queue held, never retransmitted
+
+    def test_shared_transport_keeps_tenant_authorization_and_dedup(self):
+        # The same address can be used in two tenants. A disabled account
+        # in one tenant must not be made eligible by another tenant's user.
+        with self.Session.begin() as s:
+            s.add(self.User(tid=3, mail_address='a@example.org', enabled=False,
+                            notification=True, role='receiver'))
+        self.add(2, 'a@example.org')
+        self.add(2, 'a@example.org')
+        self.add(3, 'a@example.org')
+        self.assertEqual(self.spool(self.day), [('root','a@example.org')])
+        self.assertEqual(self.spool(self.day.replace(minute=10)), [])
+        with self.Session.begin() as s:
+            s.query(self.User).filter_by(tid=3, mail_address='a@example.org').update({'enabled':True})
+        self.add(3, 'a@example.org')
+        self.add(2, 'a@example.org')
+        self.assertCountEqual(self.spool(self.day.replace(day=22)),
+                              [('root','a@example.org'), ('root','a@example.org')])
 
     def test_missed_window_is_not_silent(self):
         self.add(2,'a@example.org')
         self.assertEqual(self.spool(self.day.replace(minute=16)),[])
         self.assertFalse(self.health.call_args.args[0])
-        self.assertEqual(self.spool(self.day.replace(day=22)),[('tenant2','a@example.org')])
+        self.assertEqual(self.spool(self.day.replace(day=22)),[('root','a@example.org')])
         self.assertTrue(self.health.call_args.args[0])
 
     def test_ambiguous_failure_not_retried_until_next_day(self):
         self.add(2,'a@example.org')
-        self.assertEqual(self.spool(self.day,False),[('tenant2','a@example.org')])
+        self.assertEqual(self.spool(self.day,False),[('root','a@example.org')])
         self.assertEqual(self.spool(self.day.replace(minute=10)),[])
-        self.assertEqual(self.spool(self.day.replace(day=22)),[('tenant2','a@example.org')])
+        self.assertEqual(self.spool(self.day.replace(day=22)),[('root','a@example.org')])
         self.assertTrue(self.health.call_args.args[0])

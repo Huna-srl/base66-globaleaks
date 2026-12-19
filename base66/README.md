@@ -10,7 +10,7 @@ Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata
 - [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/45abc728f4209f1e28517ebff188b10e47efad8e/LICENSE)
 - [GlobaLeaks — progetto originale](https://globaleaks.org/)
 
-The archive above pins the complete source and build scripts at `45abc728f4209f1e28517ebff188b10e47efad8e`. This page updates only the documentation links for that snapshot.
+The archive above preserves the previous release at `45abc728f4209f1e28517ebff188b10e47efad8e`. The current checkout contains the new SMTP transport policy described below; the deployment notice will link to its corresponding immutable source snapshot.
 
 ## Source and changes
 
@@ -20,11 +20,13 @@ Modified files (all under `backend/globaleaks/`):
 - `rest/api.py`: return the standard generic JSON 404 for a missing database result. The regression test is in `backend/globaleaks/tests/rest/test_missing_resource.py`. Access checks are unchanged.
 - `jobs/notification.py`: attach digest spool adapter.
 - `utils/templating.py`: classify and suppress case-specific message rendering.
-- `state.py`: block unclassified direct mail and enforce SMTP configuration.
+- `state.py`: block unclassified direct mail and use the root site's SMTP transport, preserving tenant identity for ordinary sites.
 - `utils/mail.py`: disable SendGrid open/click tracking for service sender.
-- `jobs/deepstone_digest.py`: new digest behavior.
+- `jobs/deepstone_digest.py`: generic digest behavior using the root site's SMTP transport.
 
 `scripts/globaleaks_digest_overlay.py` is the original overlay-generation and verification utility (in this directory); its accompanying adapter matches the new module. The copies are preserved to facilitate reproduction of the deployed read-only overlay. No production SMTP credentials, configuration files, reports, or data are included.
+
+Both native account/operational mail and the daily digest use the SMTP configuration saved on the root site. Child sites keep their independent users, notification preferences, templates, queues and access checks. Child SMTP fields are ignored for delivery; the root credential is neither copied to child settings nor returned by the administration API. A missing or invalid root transport fails closed. Keep root SMTP administration restricted to service administrators.
 
 ## Reproduce the code using the original distribution
 

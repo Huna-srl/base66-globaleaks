@@ -19,6 +19,7 @@ NATIVE = 'DS-NATIVE-V1:'
 SUBJECT = 'Notifica di servizio'
 BODY = 'Accedi alla piattaforma per consultare gli aggiornamenti disponibili.'
 SENDER = 'app@base66studio.it'
+SMTP_PROFILE_SOURCE = 'root'
 ROME = ZoneInfo('Europe/Rome')
 CASE_TYPES = frozenset({'tip', 'tip_update', 'tip_access', 'tip_reminder',
     'tip_expiration_summary', 'unread_tips', 'identity_provided',
@@ -61,8 +62,14 @@ def message(address):
     return m
 
 
+def smtp_notification(state):
+    """Use the service-owned SMTP transport without copying tenant credentials."""
+    root = state.tenants.get(1)
+    return root.cache.notification if root is not None else None
+
+
 def settings_ready(n):
-    return (n.smtp_server == 'smtp.sendgrid.net' and n.smtp_port == 587 and
+    return (n is not None and n.smtp_server == 'smtp.sendgrid.net' and n.smtp_port == 587 and
             n.smtp_security == 'TLS' and n.smtp_authentication and n.smtp_username == 'apikey'
             and n.smtp_source_email == SENDER and bool(n.smtp_password))
 
@@ -187,7 +194,7 @@ def patch_spool(job_class):
                 if window(datetime.now(timezone.utc)) == now and tid in self.state.tenants and (yield still_authorized(tid, address)):
                     cache = self.state.tenants[tid].cache
                     if cache.mode == 'default' and not self.state.settings.disable_notifications:
-                        sent = yield deferToThread(deliver, cache.notification, address)
+                        sent = yield deferToThread(deliver, smtp_notification(self.state), address)
                 yield finish_digest(day, tid, address, sent)
         # Account/operational mail remains immediate with original native TLS path.
         for identifier, tid, address, subject, body in (yield native_mails()):
