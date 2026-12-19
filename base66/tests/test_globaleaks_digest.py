@@ -50,7 +50,9 @@ class DigestTests(unittest.TestCase):
     def test_exact_upstream_guard(self):
         with self.assertRaises(ValueError):
             overlay.patch_sources({k:b'changed' for k in overlay.FILES}, '')
-        self.assertEqual(len(overlay.mounts(Path('/srv/app/deploy/apps/globaleaks'))), 5)
+        self.assertEqual(len(overlay.mounts(Path('/srv/app/deploy/apps/globaleaks'))), 6)
+        self.assertIn('/srv/app/digest-overlay/api.py:' + overlay.PACKAGE + '/rest/api.py:ro',
+                      overlay.mounts(Path('/srv/app')))
         self.assertTrue(all(m.endswith(':ro') for m in overlay.mounts(Path('/srv/app'))))
 
 try:

@@ -368,7 +368,7 @@ class APIResourceWrapper(Resource):
             e = e.value
 
         if isinstance(e, NoResultFound):
-            e = errors.ResourceNotFound
+            e = errors.ResourceNotFound()
         elif not isinstance(e, errors.GLException):
             e = errors.InternalServerError('Unexpected')
             e.tid = request.tid

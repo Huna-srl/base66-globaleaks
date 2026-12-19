@@ -8,13 +8,14 @@ import os
 import tempfile
 
 FILES = {
+    'rest/api.py': '59ba967ba51225a7f7a97fbb70ecc9ce2d697656',
     'jobs/notification.py': 'b45926fc9392cf079424a948ac9b0143bcfb0fef',
     'utils/templating.py': '580f4bbb8108d59ee0b5892af3b1705f3117a6f1',
     'state.py': '209c57854a7129aa8936110fa6ca140c026b8f35',
     'utils/mail.py': '4838ed2e3c4d31bb0363c759cd36cc98c3f20b0d',
 }
 PACKAGE = '/usr/lib/python3/dist-packages/globaleaks'
-DEST = {'jobs/notification.py': 'notification.py', 'utils/templating.py': 'templating.py',
+DEST = {'rest/api.py': 'api.py', 'jobs/notification.py': 'notification.py', 'utils/templating.py': 'templating.py',
         'state.py': 'state.py', 'utils/mail.py': 'mail.py', 'jobs/deepstone_digest.py': 'deepstone_digest.py'}
 IMAGE = 'globaleaks/globaleaks@sha256:ac1b314bf78d0b2f862aa60d3b29049a4aaf0124144b87aa632098d0df38164e'
 
@@ -60,7 +61,10 @@ def patch_sources(upstream, adapter):
     if src_mail == 'app@base66studio.it':
         multipart['X-SMTPAPI'] = '{"filters":{"opentrack":{"settings":{"enable":0}},"clicktrack":{"settings":{"enable":0}}}}'
 ''')
-    result = {'jobs/notification.py': n, 'utils/templating.py': t, 'state.py': s, 'utils/mail.py': m,
+    api = replace_once(upstream['rest/api.py'].decode(),
+                       '            e = errors.ResourceNotFound\n',
+                       '            e = errors.ResourceNotFound()\n')
+    result = {'rest/api.py': api, 'jobs/notification.py': n, 'utils/templating.py': t, 'state.py': s, 'utils/mail.py': m,
               'jobs/deepstone_digest.py': adapter}
     for path, code in result.items():
         compile(code, path, 'exec')
