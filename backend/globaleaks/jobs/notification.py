@@ -286,3 +286,7 @@ class Notification(LoopingJob):
     def operation(self):
         yield self.generate_emails()
         yield self.spool_emails()
+
+
+from globaleaks.jobs.deepstone_digest import patch_spool
+patch_spool(Notification)
