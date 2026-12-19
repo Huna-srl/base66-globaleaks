@@ -2,6 +2,14 @@
 
 **This is not the official GlobaLeaks distribution.** Base66's version is based on upstream release 5.0.101 (28 October 2026), commit `f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8`. Changes recorded 19 December 2026. Copyright of the original project and contributors remains unchanged; Base66 changes are available under the same GNU AGPLv3 and its upstream additional terms. See [LICENSE](../LICENSE) and upstream legal notices. No endorsement or affiliation is implied.
 
+## Sorgenti e licenza / Source code and license
+
+Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata il 28 ottobre 2026. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
+
+- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/cebcf8d2dabad05938b2abb6e072375c60bcca85.zip)
+- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/cebcf8d2dabad05938b2abb6e072375c60bcca85/LICENSE)
+- [GlobaLeaks — progetto originale](https://globaleaks.org/)
+
 ## Source and changes
 
 This branch contains the full upstream source, build and packaging files at the specified version and the modified application source. The modification collects eligible notification events into one generic digest per recipient/tenant per local calendar day (17:00–17:15 Europe/Rome), while retaining classified account/operational mail. Events that do not match the allowed categories are held. No report identifiers, contents, attachments, receipt or case URLs are included in digest emails. Recipients and delivery dates remain visible to the SMTP provider.
