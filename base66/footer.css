@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Base66 footer customization, 2026-12-19.
+ * Use native GlobaLeaks per-tenant CSS upload. Attribution remains visible.
+ * Brand + upstream credits on one line when space permits; license notice
+ * on its own line so the link and modification notice remain readable.
+ */
+#FooterBox {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  text-align: left;
+  gap: .25rem .65rem;
+  padding: .5rem 1rem;
+  font-weight: 400;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+#FooterBox #CustomFooter,
+#FooterBox #CustomFooter markdown {
+  display: contents;
+}
+#FooterBox #CustomFooter markdown > p {
+  margin: 0;
+  font-weight: 400;
+}
+#FooterBox #CustomFooter markdown > p:first-child {
+  order: 0;
+}
+#FooterBox #AttributionClause {
+  order: 1;
+  margin: 0;
+  padding: 0;
+  font-weight: 400;
+  font-size: .8125rem;
+  white-space: normal;
+}
+#FooterBox #CustomFooter markdown > p:not(:first-child) {
+  order: 2;
+  flex: 0 0 100%;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+#FooterBox a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
