@@ -6,11 +6,11 @@
 
 Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata il 28 ottobre 2026. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
 
-- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/45abc728f4209f1e28517ebff188b10e47efad8e.zip)
-- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/45abc728f4209f1e28517ebff188b10e47efad8e/LICENSE)
+- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/eca0361f3a3140f48a42b5a54664556a5c8b2cc1.zip)
+- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/eca0361f3a3140f48a42b5a54664556a5c8b2cc1/LICENSE)
 - [GlobaLeaks — progetto originale](https://globaleaks.org/)
 
-The archive above preserves the previous release at `45abc728f4209f1e28517ebff188b10e47efad8e`. The current checkout contains the new SMTP transport policy described below; the deployment notice will link to its corresponding immutable source snapshot.
+The archive above pins the complete source and build scripts at `eca0361f3a3140f48a42b5a54664556a5c8b2cc1`, including the shared SMTP transport. The previous deployed release remains available [here](https://github.com/Huna-srl/base66-globaleaks/archive/45abc728f4209f1e28517ebff188b10e47efad8e.zip).
 
 ## Source and changes
 
