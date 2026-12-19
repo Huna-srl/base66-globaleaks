@@ -6,15 +6,18 @@
 
 Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata il 28 ottobre 2026. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
 
-- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/cebcf8d2dabad05938b2abb6e072375c60bcca85.zip)
-- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/cebcf8d2dabad05938b2abb6e072375c60bcca85/LICENSE)
+- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/45abc728f4209f1e28517ebff188b10e47efad8e.zip)
+- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/45abc728f4209f1e28517ebff188b10e47efad8e/LICENSE)
 - [GlobaLeaks — progetto originale](https://globaleaks.org/)
+
+The archive above pins the complete source and build scripts at `45abc728f4209f1e28517ebff188b10e47efad8e`. This page updates only the documentation links for that snapshot.
 
 ## Source and changes
 
-This branch contains the full upstream source, build and packaging files at the specified version and the modified application source. The modification collects eligible notification events into one generic digest per recipient/tenant per local calendar day (17:00–17:15 Europe/Rome), while retaining classified account/operational mail. Events that do not match the allowed categories are held. No report identifiers, contents, attachments, receipt or case URLs are included in digest emails. Recipients and delivery dates remain visible to the SMTP provider.
+This branch contains the full upstream source, build and packaging files at the specified version and the modified application source. The notification modification collects eligible notification events into one generic digest per recipient/tenant per local calendar day (17:00–17:15 Europe/Rome), while retaining classified account/operational mail. Events that do not match the allowed categories are held. No report identifiers, contents, attachments, receipt or case URLs are included in digest emails. Recipients and delivery dates remain visible to the SMTP provider.
 
 Modified files (all under `backend/globaleaks/`):
+- `rest/api.py`: return the standard generic JSON 404 for a missing database result. The regression test is in `backend/globaleaks/tests/rest/test_missing_resource.py`. Access checks are unchanged.
 - `jobs/notification.py`: attach digest spool adapter.
 - `utils/templating.py`: classify and suppress case-specific message rendering.
 - `state.py`: block unclassified direct mail and enforce SMTP configuration.
@@ -25,14 +28,14 @@ Modified files (all under `backend/globaleaks/`):
 
 ## Reproduce the code using the original distribution
 
-Use the official build documentation and build scripts at the root of this release for the full program; the application sources already contain the five modifications. If using the official audited binary image, a standalone recipe is also provided:
+Use the official build documentation and build scripts at the root of this release for the full program; the application sources already contain the six modifications. If using the official audited binary image, a standalone recipe is also provided:
 
 ```sh
 # From the repository root:
 docker build --platform linux/amd64 -f base66/Dockerfile -t base66-globaleaks:5.0.101 .
 ```
 
-This Dockerfile is an alternative packaging recipe, not a production deployment configuration; the actual pilot uses the official image pinned by the same SHA-256 digest and mounts those five files read-only. Reproduce the overlay with Python:
+This Dockerfile is an alternative packaging recipe, not a production deployment configuration; the deployment recipe uses the official image pinned by the same SHA-256 digest and mounts those six files read-only. Reproduce the overlay with Python:
 
 ```sh
 git clone https://github.com/globaleaks/globaleaks-whistleblowing-software.git upstream
