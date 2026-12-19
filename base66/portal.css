@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Base66 per-tenant appearance for GlobaLeaks 5.0.101.
+ * Supersedes footer.css; no JS, network requests or security-setting changes.
+ * Preserve the native Tor text, download link and dynamic copyable onion
+ * address, including keyboard order, focus and behavior.
+ */
+#PrivacyBadge {
+  background: #f5f7fa;
+  color: #263745;
+  border-bottom: 1px solid #dce4ec;
+  padding: .65rem 1rem;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+#PrivacyBadgeTextBox {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+#PrivacyBadgeTextBox > .badge {
+  color: #263745 !important;
+  background: transparent !important;
+  padding: 0;
+  white-space: normal;
+  font-size: inherit;
+  font-weight: 600;
+}
+#PrivacyBadgeTextBox > div {
+  min-width: 0;
+}
+#PrivacyBadgeTextBox > div:has(.onion-address) {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+#PrivacyBadgeTextBox a.btn {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #205282;
+  text-decoration: underline;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: normal;
+  text-align: left;
+}
+#PrivacyBadge .onion-address {
+  color: #205282;
+  text-decoration: underline;
+  cursor: pointer;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+#PrivacyBadge a:hover,
+#PrivacyBadge .onion-address:hover {
+  color: #163d62;
+}
+#PrivacyBadge a:focus-visible,
+#PrivacyBadge .onion-address:focus-visible,
+#FooterBox a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+#FooterBox {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  text-align: left;
+  gap: .25rem .65rem;
+  padding: .5rem 1rem;
+  font-weight: 400;
+  font-size: .875rem;
+  line-height: 1.4;
+}
+#FooterBox #CustomFooter,
+#FooterBox #CustomFooter markdown {
+  display: contents;
+}
+#FooterBox #CustomFooter markdown > p {
+  margin: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#FooterBox #CustomFooter markdown > p:first-child {
+  order: 0;
+}
+#FooterBox #AttributionClause {
+  order: 1;
+  margin: 0;
+  padding: 0;
+  font-weight: 400;
+  font-size: .8125rem;
+  white-space: normal;
+}
+#FooterBox #CustomFooter markdown > p:not(:first-child) {
+  order: 2;
+  flex: 0 0 100%;
+  overflow-wrap: anywhere;
+}
+#FooterBox a,
+#FooterBox a:hover,
+#FooterBox a:active,
+#FooterBox a:focus {
+  font-weight: 400;
+  text-decoration: underline;
+}
+@media (max-width: 575px) {
+  #PrivacyBadge, #FooterBox { padding-inline: .75rem; }
+  #PrivacyBadgeTextBox { gap: .3rem .6rem; }
+}
