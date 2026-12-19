@@ -1,0 +1,46 @@
+# Base66 — GlobaLeaks modified release 5.0.101
+
+**This is not the official GlobaLeaks distribution.** Base66's version is based on upstream release 5.0.101 (28 October 2026), commit `f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8`. Changes recorded 19 December 2026. Copyright of the original project and contributors remains unchanged; Base66 changes are available under the same GNU AGPLv3 and its upstream additional terms. See [LICENSE](../LICENSE) and upstream legal notices. No endorsement or affiliation is implied.
+
+## Source and changes
+
+This branch contains the full upstream source, build and packaging files at the specified version and the modified application source. The modification collects eligible notification events into one generic digest per recipient/tenant per local calendar day (17:00–17:15 Europe/Rome), while retaining classified account/operational mail. Events that do not match the allowed categories are held. No report identifiers, contents, attachments, receipt or case URLs are included in digest emails. Recipients and delivery dates remain visible to the SMTP provider.
+
+Modified files (all under `backend/globaleaks/`):
+- `jobs/notification.py`: attach digest spool adapter.
+- `utils/templating.py`: classify and suppress case-specific message rendering.
+- `state.py`: block unclassified direct mail and enforce SMTP configuration.
+- `utils/mail.py`: disable SendGrid open/click tracking for service sender.
+- `jobs/deepstone_digest.py`: new digest behavior.
+
+`scripts/globaleaks_digest_overlay.py` is the original overlay-generation and verification utility (in this directory); its accompanying adapter matches the new module. The copies are preserved to facilitate reproduction of the deployed read-only overlay. No production SMTP credentials, configuration files, reports, or data are included.
+
+## Reproduce the code using the original distribution
+
+Use the official build documentation and build scripts at the root of this release for the full program; the application sources already contain the five modifications. If using the official audited binary image, a standalone recipe is also provided:
+
+```sh
+# From the repository root:
+docker build --platform linux/amd64 -f base66/Dockerfile -t base66-globaleaks:5.0.101 .
+```
+
+This Dockerfile is an alternative packaging recipe, not a production deployment configuration; the actual pilot uses the official image pinned by the same SHA-256 digest and mounts those five files read-only. Reproduce the overlay with Python:
+
+```sh
+git clone https://github.com/globaleaks/globaleaks-whistleblowing-software.git upstream
+git -C upstream checkout --detach f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8
+python3 base66/verify_overlay.py upstream
+```
+
+Verify the full build and runtime on an isolated test system before use. The digest deliberately requires SendGrid STARTTLS and sender `app@base66studio.it`; other deployments should configure/adapt it and comply with the license if further modified. No API key is needed for tests. Tests use synthetic recipients and mocked delivery.
+
+```sh
+python3 -m pip install SQLAlchemy Twisted
+python3 -m unittest discover -s base66/tests -p 'test_globaleaks_digest.py' -v
+```
+
+## User-facing notice
+
+Keep upstream author/legal notices and the clickable attribution to https://globaleaks.org visible in each UI. Offer the corresponding source without charge or authentication, with a localized modified-version notice identifying the upstream release date/version and linking to a downloadable archive of this branch at the deployed commit. If the additional-terms six-month rule applies, include its prescribed security/update warning. Maintain this notice and archive for each deployed version. See LICENSE §13 and additional terms pursuant to §7(b)/(c). Do not remove the original license or attribution.
+
+This repository contains source code only. It does not host or process whistleblowing submissions.
