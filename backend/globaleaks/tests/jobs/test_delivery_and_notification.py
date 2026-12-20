@@ -1,7 +1,9 @@
 from datetime import timedelta
+from unittest.mock import patch
 from twisted.internet.defer import inlineCallbacks
 
 from globaleaks import models
+from globaleaks.jobs import deepstone_digest as digest
 from globaleaks.jobs.delivery import Delivery
 from globaleaks.jobs.notification import Notification
 from globaleaks.models.config import db_set_config_variable
@@ -33,7 +35,50 @@ def disable_reminders(session):
         itip.reminder_date = datetime_never()
 
 
+@transact
+def assert_case_batch(session, expected, clear=False):
+    rows = session.query(models.Mail).all()
+    assert len(rows) == expected
+    assert all(row.subject == digest.CASE and row.body == '' for row in rows)
+    # This is explicit cleanup of synthetic fixtures between independent
+    # reminder-generation checks, not a production queue operation.
+    if clear:
+        for row in rows:
+            session.delete(row)
+
+
+@transact
+def prepare_due_batch(session, cutoff):
+    rows = session.query(models.Mail).all()
+    assert len(rows) == 4
+    for row in rows:
+        assert row.subject == digest.CASE and row.body == ''
+        row.creation_date = cutoff - timedelta(seconds=1)
+    groups = {(row.tid, row.address) for row in rows}
+    assert groups
+    return groups
+
+
+@transact
+def assert_sent_batch(session, day, groups):
+    rows = session.query(models.Mail).all()
+    assert len(rows) == len(groups)
+    assert {(row.tid, row.address) for row in rows} == groups
+    assert all(row.subject == digest.SENT + day and row.body == '' for row in rows)
+
+
 class TestNotification(helpers.TestGLWithPopulatedDB):
+    @inlineCallbacks
+    def check_disabled_spool(self, notification, expected):
+        self.assertTrue(self.state.settings.disable_notifications)
+        # Tests initialize with notifications disabled. The Base66 spool must
+        # retain case events rather than silently treating them as sent.
+        with patch.object(digest, 'deliver') as deliver, patch.object(digest, 'set_health'):
+            yield notification.spool_emails()
+            deliver.assert_not_called()
+        yield assert_case_batch(expected, True)
+        yield self.test_model_count(models.Mail, 0)
+
     @inlineCallbacks
     def test_notification(self):
         yield self.test_model_count(models.User, 9)
@@ -72,9 +117,7 @@ class TestNotification(helpers.TestGLWithPopulatedDB):
 
         yield self.test_model_count(models.Mail, 4)
 
-        yield notification.spool_emails()
-
-        yield self.test_model_count(models.Mail, 0)
+        yield self.check_disabled_spool(notification, 4)
 
         yield simulate_unread_tips()
 
@@ -91,13 +134,13 @@ class TestNotification(helpers.TestGLWithPopulatedDB):
         yield notification.generate_emails()
         yield self.test_model_count(models.Mail, 2)
 
-        yield notification.spool_emails()
+        yield self.check_disabled_spool(notification, 2)
 
         tw(db_set_config_variable, 1, 'timestamp_daily_notifications', 0)
         yield enable_reminders()
         yield notification.generate_emails()
         yield self.test_model_count(models.Mail, 2)
-        yield notification.spool_emails()
+        yield self.check_disabled_spool(notification, 2)
         yield disable_reminders()
 
         tw(db_set_config_variable, 1, 'timestamp_daily_notifications', 0)
@@ -119,6 +162,30 @@ class TestNotification(helpers.TestGLWithPopulatedDB):
         yield notification.generate_emails()
         yield self.test_model_count(models.Mail, 2)
 
-        yield notification.spool_emails()
+        yield self.check_disabled_spool(notification, 2)
 
-        yield self.test_model_count(models.Mail, 0)
+    @inlineCallbacks
+    def test_digest_window_deduplicates_and_retains_sent_marker(self):
+        yield self.perform_full_submission_actions()
+        yield Delivery().run()
+        notification = Notification()
+        notification.skip_sleep = True
+        yield notification.generate_emails()
+        cutoff = datetime_now() + timedelta(days=1)
+        day = cutoff.date().isoformat()
+        groups = yield prepare_due_batch(cutoff)
+        # No wall-clock change, real SMTP, production data or health writes.
+        with patch.object(self.state.settings, 'disable_notifications', False), \
+             patch.object(digest, 'window', return_value=None), \
+             patch.object(digest, 'set_health'), \
+             patch.object(digest, 'deliver', return_value=True) as deliver:
+            yield notification.spool_emails()
+            deliver.assert_not_called()
+            yield assert_case_batch(4)
+            with patch.object(digest, 'window', return_value=(day, cutoff)):
+                yield notification.spool_emails()
+                yield assert_sent_batch(day, groups)
+                self.assertEqual(deliver.call_count, len(groups))
+                yield notification.spool_emails()
+                self.assertEqual(deliver.call_count, len(groups))
+                yield assert_sent_batch(day, groups)
