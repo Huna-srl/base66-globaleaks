@@ -1,20 +1,19 @@
 # Base66 — GlobaLeaks modified release 5.0.101
 
-**This is not the official GlobaLeaks distribution.** Base66's version is based on upstream release 5.0.101 (28 October 2026), commit `f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8`. Changes recorded 19 December 2026. Copyright of the original project and contributors remains unchanged; Base66 changes are available under the same GNU AGPLv3 and its upstream additional terms. See [LICENSE](../LICENSE) and upstream legal notices. No endorsement or affiliation is implied.
+**This is not the official GlobaLeaks distribution.** Base66's version is based on upstream release 5.0.101 (28 October 2026), commit `f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8`. Changes recorded 19–20 December 2026. Copyright of the original project and contributors remains unchanged; Base66 changes are available under the same GNU AGPLv3 and its upstream additional terms. See [LICENSE](../LICENSE) and upstream legal notices. No endorsement or affiliation is implied.
 
-## Candidato A3+ · 20 dicembre 2026
+## Sorgenti e licenza / Source code and license
 
-Il client di questo ramo include il registratore Base66 A3+ senza trascrizione. [Modifiche, build e test](VOICE.md). La versione backend precedente resta disponibile sotto. Per il client modificato usare l'archivio della revisione A3+ indicata nell'avviso di distribuzione.
+Questa versione modificata di GlobaLeaks 5.0.101, rilasciato il 28 ottobre 2026, include il registratore A3+ di Base66 senza trascrizione. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
 
-## Sorgenti e licenza / Source code and license · versione precedente
-
-Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata il 28 ottobre 2026. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
-
-- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/eca0361f3a3140f48a42b5a54664556a5c8b2cc1.zip)
-- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/eca0361f3a3140f48a42b5a54664556a5c8b2cc1/LICENSE)
+- [Scarica il codice sorgente della versione modificata (ZIP)](https://github.com/Huna-srl/base66-globaleaks/archive/1a80b222ec66c505284e453d3e9e2e0c3c043410.zip)
+- [Licenza AGPLv3 e condizioni aggiuntive della versione](https://github.com/Huna-srl/base66-globaleaks/blob/1a80b222ec66c505284e453d3e9e2e0c3c043410/LICENSE)
 - [GlobaLeaks — progetto originale](https://globaleaks.org/)
 
-The archive above pins the complete source and build scripts at `eca0361f3a3140f48a42b5a54664556a5c8b2cc1`, including the shared SMTP transport. The previous deployed release remains available [here](https://github.com/Huna-srl/base66-globaleaks/archive/45abc728f4209f1e28517ebff188b10e47efad8e.zip).
+- [Istruzioni per compilare e verificare la versione con A3+](https://github.com/Huna-srl/base66-globaleaks/blob/1a80b222ec66c505284e453d3e9e2e0c3c043410/base66/VOICE.md)
+- [Archivio della versione precedente con SMTP condiviso e registratore originale](https://github.com/Huna-srl/base66-globaleaks/archive/eca0361f3a3140f48a42b5a54664556a5c8b2cc1.zip)
+
+The archive above pins the complete source and build scripts at `1a80b222ec66c505284e453d3e9e2e0c3c043410`, including the shared SMTP transport and the Base66 A3+ recorder. Use the two-stage [voice build](VOICE.md) for this client. The backend-only recipe below retains the original frontend. The previous deployed release remains available [here](https://github.com/Huna-srl/base66-globaleaks/archive/45abc728f4209f1e28517ebff188b10e47efad8e.zip).
 
 ## Source and changes
 
@@ -34,7 +33,7 @@ Both native account/operational mail and the daily digest use the SMTP configura
 
 ## Reproduce the code using the original distribution
 
-Use the official build documentation and build scripts at the root of this release for the full program; the application sources already contain the six modifications. If using the official audited binary image, a standalone recipe is also provided:
+Use the official build documentation and build scripts at the root of this release for the full program; the application sources already contain the six backend modifications. If using the official audited binary image, a standalone recipe is also provided:
 
 ```sh
 # From the repository root:
