@@ -79,7 +79,8 @@ mkdir -p $BUILDSRC && cd $BUILDSRC
 
 # Clone shallowly
 if [ $LOCAL_ENV -eq 1 ]; then
-  git clone --depth=1 file://$(pwd)/../../../globaleaks-whistleblowing-software .
+  # Base66, 2026-12-20. Build the checked-out fork independently of the directory name.
+  git clone --depth=1 "file://$ROOTDIR" .
 else
   git clone --depth=1 https://github.com/globaleaks/globaleaks-whistleblowing-software.git .
 fi
@@ -92,7 +93,7 @@ cd client
 npm ci -d
 ./node_modules/grunt/bin/grunt build
 
-cd $ROOTDIR
+cd "$ROOTDIR"
 
 for TARGET in $TARGETS; do
   echo "Packaging GlobaLeaks for:" $TARGET
