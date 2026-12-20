@@ -1,24 +1,34 @@
 @if (authenticationService.session) {
   <div class="audio-box">
+    <p class="small">La voce viene alterata sul dispositivo. Accento, parole e rumori possono comunque renderti riconoscibile.</p>
+    @if (isRecording && !activeButton) {
+      <div role="status" aria-live="polite">
+        {{ processing ? 'Elaborazione della voce in corso…' : 'In attesa del microfono…' }}
+        <button type="button" class="btn btn-link" (click)="deleteRecording()">Annulla</button>
+      </div>
+    }
+    @if (error) {
+      <div role="alert" class="alert alert-warning">{{ error }}</div>
+    }
     <div class="row">
       <div class="col-md-6">
-        <button class="btn" id="start_recording" [class.text-secondary]="!activeButton" [class.text-danger]="activeButton === 'record'" [disabled]="isRecording || uploads()[fileInput]?.files.length" (click)="triggerRecording(field().id)" aria-label="Record a voice message">
+        <button type="button" class="btn" id="start_recording" [class.text-secondary]="!activeButton" [class.text-danger]="activeButton === 'record'" [disabled]="isRecording || uploads()[fileInput]?.files.length" (click)="triggerRecording(field().id)" aria-label="Record a voice message">
           <i class="fas fa-microphone"></i>
         </button>
         @if (activeButton === 'record') {
-          <button class="btn" id="stop_recording" (click)="onStop()" aria-label="Stop Recording">
+          <button type="button" class="btn" id="stop_recording" (click)="onStop()" aria-label="Stop Recording">
             <i class="fas fa-stop"></i>
           </button>
         }
       </div>
       <div class="col-md-6 text-end">
         @if (activeButton === 'record') {
-          <button class="btn text-danger" [class.blink]="activeButton === 'record'" aria-label="Recording Indicator">
+          <button type="button" class="btn text-danger" [class.blink]="activeButton === 'record'" aria-label="Recording Indicator">
             <i class="fas fa-circle-dot"></i>
           </button>
         }
-        @if (!isRecording && seconds) {
-          <button class="btn text-danger" id="delete_recording" (click)="deleteRecording()" aria-label="Delete Recording">
+        @if (!isRecording && uploads()[fileInput]?.files.length) {
+          <button type="button" class="btn text-danger" id="delete_recording" (click)="deleteRecording()" aria-label="Delete Recording">
             <i class="fas fa-trash"></i>
           </button>
         }
@@ -36,7 +46,7 @@
       <div class="row">
         <div class="col-md-12 text-end">
           <div class="btn" [class.text-danger]="seconds < parseInt(field().attrs.min_len.value)">
-            {{ seconds }}/{{ field().attrs.max_len.value }}
+            {{ seconds }}/{{ maxSeconds }}
           </div>
         </div>
       </div>

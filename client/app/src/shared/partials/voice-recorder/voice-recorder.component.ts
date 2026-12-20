@@ -3,58 +3,27 @@ import {RenderSchedulerService} from "@app/shared/services/render-scheduler.serv
 import Flow from "@flowjs/flow.js";
 import {AuthenticationService} from "@app/services/helper/authentication.service";
 import {SubmissionService} from "@app/services/helper/submission.service";
-import {Observable} from "rxjs";
+import {AppDataService} from "@app/app-data.service";
+import {finalizeVoice} from "./voice-a3plus";
 import {Field} from "@app/models/resolvers/field-template-model";
 import {DomSanitizer, SafeResourceUrl} from "@angular/platform-browser";
 import {UtilsService} from "@app/shared/services/utils.service";
 import {ControlContainer, FormsModule, NgForm} from "@angular/forms";
 
-// Filterbank span and resolution. Log-spacing over this range gives a constant-Q filterbank
-// (Q is about 10.3 at 48 bands). The band count is mostly a naturalness, CPU and anonymity
-// trade-off rather than an intelligibility one: a channel vocoder is already intelligible
-// with as few as about 8 bands (Shannon et al., 1995; cochlear implants use roughly 8 to 22
-// channels). The audible synthetic timbre comes mainly from how far apart the sine carriers
-// sit: adjacent carriers are (max/min)^(1/N) apart, about 2.5 semitones at 32 bands, 1.7 at
-// 48, 1.3 at 64, so more bands sound smoother. Fewer bands also coarsen the envelope (a
-// little less speaker detail is retained, which marginally helps anonymity) and cost less
-// CPU. 48 bands keeps the comb of carriers from being obvious while staying lighter than 64.
-// The low edge sits at 150Hz rather than 100Hz because below it there is little
-// intelligibility, only rumble and F0-region energy that could leak pitch into the envelope.
+// Base66, 2026-12-20. Profile A first stage, followed by local A3+ only.
+// This reduces speaker cues but cannot guarantee anonymity.
 const VOCODER_BAND_MIN_HZ = 150;
 const VOCODER_BAND_MAX_HZ = 16000;
-const VOCODER_BAND_COUNT = 48;
+const VOCODER_BAND_COUNT = 24;
 // Above this analysis-band centre speech is mostly noise-like (fricatives and sibilants), so
 // those bands use filtered-noise carriers instead of sine carriers. The threshold is set at
 // 6kHz so the 4 to 6kHz sibilant-onset region keeps harmonic (sine) carriers: noise there
 // dulls consonants or adds hiss while adding no anonymity, since F0 is already destroyed and
 // the formants are already warped.
 const NOISE_CARRIER_THRESHOLD_HZ = 6000;
-// Envelope-follower cutoff. It sits above the syllabic and transient modulation rates that
-// carry intelligibility (below about 50Hz) but below every human F0 floor (a deep male voice
-// is around 80Hz, vocal fry around 60Hz), so the speaker pitch cannot leak into the envelope
-// and re-modulate the carrier.
-const ENVELOPE_LPF_HZ = 50;
-// Per-recording non-affine warp of the carrier (synthesis) frequencies. An earlier design used
-// a single bilinear all-pass coefficient, which across the speech band is close to a uniform
-// formant rescaling: a one-parameter map that vocal-tract-length normalization (VTLN) inverts
-// with a single global factor, so it added no unlinkability. Instead the carrier axis is warped
-// by a smooth, monotonic curve whose SHAPE is drawn fresh per recording (see createCarrierWarp),
-// so F1, F2 and F3 move by different ratios and directions. A single-factor VTLN cannot undo a
-// frequency-dependent warp, so this adds a modest amount of genuine unlinkability on top of the
-// perceptual disguise; an attacker fitting a flexible (non-affine) warp could still partially
-// recover it, so the real, non-reversible protection remains the vocoder destroying F0,
-// excitation and intra-band phase (see the envelope and carrier design), not this warp.
-//
-// WARP_MAX_LOG_SHIFT bounds the per-region shift: exp(0.10) is about +/-10%, comfortably inside
-// the conventional VTLN intelligibility range (+/-20%, Lee & Rose 1998). This sits below the full
-// 15% to 20% male/female formant gap, trading some disguise strength for intelligibility; what
-// matters for unlinkability is less the absolute shift than that F1, F2 and F3 move by DIFFERENT
-// amounts (non-affine), which a single-factor VTLN cannot undo. Larger shifts start to confuse
-// vowels and risk F3 collisions. With the endpoints pinned and WARP_CONTROL_POINTS - 2 interior
-// control points, the warp is monotonic by construction, so band ordering is preserved and no
-// carrier is pushed below the low edge or above Nyquist.
+const ENVELOPE_LPF_HZ = 30;
 const WARP_CONTROL_POINTS = 5;
-const WARP_MAX_LOG_SHIFT = 0.10;
+const WARP_MAX_LOG_SHIFT = 0.16;
 // Section quality factors of a 4th-order Butterworth low-pass, realized as two cascaded
 // biquads at the same cutoff: maximally flat passband, no resonant peak, 24dB per octave.
 const BUTTERWORTH_4TH_ORDER_Q = [0.54119610, 1.30656296];
@@ -266,13 +235,14 @@ function anonymizeSpeaker(audioContext: AudioContext) {
   limiter.release.value = 0.25;
   mixBus.connect(limiter);
   limiter.connect(outputNode);
-  const vocoderBands = generateVocoderBands(VOCODER_BAND_MIN_HZ, VOCODER_BAND_MAX_HZ, VOCODER_BAND_COUNT);
+  const top = Math.min(VOCODER_BAND_MAX_HZ, audioContext.sampleRate * 0.49);
+  const vocoderBands = generateVocoderBands(VOCODER_BAND_MIN_HZ, top, VOCODER_BAND_COUNT);
   const noiseBuffer = generateNoiseBuffer(audioContext);
   const noiseBufferRMS = 1 / Math.sqrt(3);
   const sineCarrierRMS = Math.SQRT1_2;
   const rectifierCurve = generateRectifierCurve();
   // One non-affine warp shape, drawn once and shared by every band of this recording.
-  const warpCarrier = createCarrierWarp(VOCODER_BAND_MIN_HZ, VOCODER_BAND_MAX_HZ);
+  const warpCarrier = createCarrierWarp(VOCODER_BAND_MIN_HZ, top);
   // High-shelf pre-emphasis on the analysis path (see PRE_EMPHASIS_HZ): the band filters tap this
   // node, not input directly, so the lift shapes the envelopes that drive the carriers without
   // touching the carriers themselves.
@@ -376,52 +346,34 @@ export class VoiceRecorderComponent implements OnInit, OnDestroy {
   readonly entryIndex = input<number>();
   readonly fieldEntry = input<string>();
   readonly entry = input<any>();
-  _fakeModel: string;
+  private appData = inject(AppDataService);
+  _fakeModel = "";
   fileInput: string;
   uploadUrl: string;
   seconds = 0;
   activeButton: string | null = null;
-  // Stays true from the start of recording until the blob has been committed to the flow in
-  // onRecorderStop (or discarded in deleteRecording), not just until capture stops. This keeps
-  // the field invalid through the asynchronous MediaRecorder finalization, so a stop followed
-  // by an immediate submit cannot send the report without the not-yet-attached recording.
   isRecording = false;
-  audioPlayer: boolean | string | null = null;
-  mediaRecorder: MediaRecorder | null = null;
+  processing = false;
+  error = '';
+  audioPlayer = false;
+  private recorder: MediaRecorder | null = null;
   private micStream: MediaStream | null = null;
-  recording_blob: any = null;
-  flow: Flow;
-  private secondsTracker: ReturnType<typeof setInterval> | null = null;
-  startTime: number;
-  stopButton: boolean;
-  recordButton: boolean;
+  private flow: Flow | null = null;
+  private clock: ReturnType<typeof setInterval> | null = null;
+  private limit: ReturnType<typeof setTimeout> | null = null;
+  private started = 0;
+  private attempt: AbortController | null = null;
+  private preview: AbortController | null = null;
+  private audioContext: AudioContext | null = null;
 
   readonly notifyFileUpload = output<any>();
-  private audioContext: AudioContext|null;
-  private audioExt = 'audio.webm';
   iframeUrl: SafeResourceUrl;
   readonly viewerFrame = viewChild<ElementRef>("viewer");
 
   ngOnDestroy(): void {
-    if (this.secondsTracker) {
-      clearInterval(this.secondsTracker);
-      this.secondsTracker = null;
-    }
-
-    if (this.micStream) {
-      this.micStream.getTracks().forEach(track => track.stop());
-      this.micStream = null;
-    }
-
-    if (this.mediaRecorder) {
-      this.mediaRecorder.stop();
-      this.mediaRecorder = null;
-    }
-
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close();
-      this.audioContext = null;
-    }
+    // A completed attachment belongs to the form across wizard step changes.
+    this.cancelCapture();
+    this.preview?.abort();
   }
 
   ngOnInit(): void {
@@ -434,198 +386,192 @@ export class VoiceRecorderComponent implements OnInit, OnDestroy {
     // handler, where they were buffered for a never-finalized submission instead of attached.
     this.uploadUrl = this.fileUploadUrl() || "api/whistleblower/submission/attachment";
 
-    this.initAudioContext()
   }
 
-  private initAudioContext() {
-    const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
-    // Use the hardware default sample rate. A lower custom rate (e.g. 32kHz) would cut the
-    // vocoder's CPU on mobile, but it is not portable: Firefox does not resample a hardware-rate
-    // microphone into a custom-rate context and throws when the mic is connected, and Safari
-    // before 15.4 rejects a custom rate outright. Matching the hardware rate keeps the graph
-    // working on every engine. The band centres and the carrier warp are fixed in Hz and the
-    // noise-carrier math reads audioContext.sampleRate at run time, so they adapt to whatever
-    // rate the hardware grants (its Nyquist is always well above the 16kHz top band).
-    this.audioContext = new AudioContextCtor();
+  get maxSeconds(): number {
+    const n = Number(this.field().attrs.max_len.value);
+    return n > 0 ? Math.min(n, 600) : 600;
   }
 
-  triggerRecording(fileId: string): void {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      this.activeButton = "record";
-
-      // autoGainControl and echoCancellation are on by default for getUserMedia({audio:true})
-      // but only hurt here: AGC pumps the amplitude envelope the vocoder relies on, echo
-      // cancellation distorts it, and neither helps anonymity. noiseSuppression is kept for
-      // privacy (it removes location-identifying background sound), not for voice anonymity.
-      navigator.mediaDevices.getUserMedia({audio: {autoGainControl: false, echoCancellation: false, noiseSuppression: true}})
-        .then((stream) => {
-          this.startRecording(fileId, stream).then(() => this.renderScheduler.schedule());
-        })
-        .catch(() => {
-          this.activeButton = null;
-          this.renderScheduler.schedule();
-        });
-    }
-  }
-
-  startRecording = async (fileId: string, stream: MediaStream) => {
+  async triggerRecording(fileId: string): Promise<void> {
+    if (this.isRecording || this.uploads()[this.fileInput]?.files.length) return;
     this.isRecording = true;
-    this.audioPlayer = '';
-    this.activeButton = 'record';
+    this._fakeModel = '';
+    this.error = '';
     this.seconds = 0;
-    this.startTime = Date.now();
-    const useWebm = MediaRecorder.isTypeSupported('audio/webm;codecs=opus');
-    const audioMimeType = useWebm ? 'audio/webm;codecs=opus' : undefined;
-    this.audioExt = useWebm ? 'audio.webm' : 'audio.mp4';
-    const field = this.field();
-    this.flow = this.utilsService.getFlowInstance({
-      target: this.uploadUrl,
-      singleFile: field !== undefined && !field.multi_entry,
-      query: {type: this.audioExt, reference_id: fileId}
-    });
-
-    this.secondsTracker = setInterval(() => {
-      this.seconds += 1;
-      if (this.seconds >= parseInt(this.field().attrs.max_len.value)) {
-        if (this.secondsTracker) {
-          clearInterval(this.secondsTracker);
-          this.secondsTracker = null;
-        }
-        this.stopRecording().subscribe();
-      }
-      this.cd.markForCheck();
-    }, 1000);
-
-    this.micStream = stream;
-
-    if (!this.audioContext || this.audioContext.state === 'closed') {
-      this.initAudioContext();
-    }
-
-    if(this.audioContext){
-      // iOS Safari (and Chrome under the autoplay policy) start a context created outside a
-      // user gesture in the 'suspended' state; without resume() the graph never runs and the
-      // recording is silent. resume() must happen here, in the gesture-initiated record flow.
-      if (this.audioContext.state === 'suspended') {
-        await this.audioContext.resume();
-      }
-      const mediaStreamDestination = this.audioContext.createMediaStreamDestination();
-      const source = this.audioContext.createMediaStreamSource(stream);
-      const anonymizationFilter = anonymizeSpeaker(this.audioContext);
-      source.connect(anonymizationFilter.input);
-      anonymizationFilter.output.connect(mediaStreamDestination);
-
-      this.mediaRecorder = new MediaRecorder(mediaStreamDestination.stream,
-        audioMimeType ? { mimeType: audioMimeType } : undefined);
-      this.mediaRecorder.onstop = () => {
-        this.onRecorderStop().subscribe();
-      };
-      this.mediaRecorder.ondataavailable = this.onRecorderDataAvailable.bind(this);
-      this.mediaRecorder.start();
-    }
-  };
-
-  onRecorderDataAvailable = (e: BlobEvent) => {
-    this.recording_blob = e.data;
-    this.recording_blob.name = this.audioExt;
-    this.recording_blob.relativePath = this.audioExt;
-  };
-
-
-  stopRecording(): Observable<void> {
-    return new Observable<void>((observer) => {
-      if (this.micStream) {
-        this.micStream.getTracks().forEach(track => track.stop());
-        this.micStream = null;
-      }
-
-      if (this.mediaRecorder) {
-        this.mediaRecorder.stop();
-      }
-
-      this.recordButton = false;
-      this.stopButton = true;
-      this.activeButton = null;
-
-      if (this.secondsTracker) {
-        clearInterval(this.secondsTracker);
-      }
-      this.secondsTracker = null;
-
-      if (this.seconds < parseInt(this.field().attrs.min_len.value)) {
-        this.deleteRecording();
-        observer.complete();
+    const controller = new AbortController();
+    this.attempt = controller;
+    const signal = controller.signal;
+    try {
+      // Resume within the user gesture, before awaiting microphone permission.
+      const ctx = new AudioContext();
+      this.audioContext = ctx;
+      if (ctx.state === 'suspended') await ctx.resume();
+      if (signal.aborted) return;
+      const mic = await navigator.mediaDevices.getUserMedia({
+        audio: {autoGainControl: false, echoCancellation: false, noiseSuppression: true}
+      });
+      if (signal.aborted) {
+        mic.getTracks().forEach(track => track.stop());
         return;
       }
-
-      if (this.audioContext && this.audioContext.state !== 'closed') {
-        this.audioContext.close();
-        this.audioContext = null;
+      this.micStream = mic;
+      for (const track of mic.getAudioTracks()) {
+        track.addEventListener('ended', () => this.failed(signal), {signal});
       }
-      observer.next();
-      observer.complete();
-    });
+      const destination = ctx.createMediaStreamDestination();
+      const vocoder = anonymizeSpeaker(ctx);
+      ctx.createMediaStreamSource(mic).connect(vocoder.input);
+      vocoder.output.connect(destination);
+      const mimeType = 'audio/webm;codecs=opus';
+      const recorder = new MediaRecorder(destination.stream,
+        MediaRecorder.isTypeSupported(mimeType) ? {mimeType} : undefined);
+      this.recorder = recorder;
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = ({data}) => {
+        if (!signal.aborted && data.size) chunks.push(data);
+      };
+      recorder.onerror = () => this.failed(signal);
+      recorder.onstop = () => {
+        if (signal.aborted) return;
+        if (!this.processing || !chunks.length) {
+          this.failed(signal);
+          return;
+        }
+        const blob = new Blob(chunks, {type: recorder.mimeType || chunks[0].type});
+        chunks.length = 0;
+        this.releaseDevices();
+        void this.finish(fileId, blob, signal);
+      };
+      recorder.start();
+      this.started = performance.now();
+      this.activeButton = 'record';
+      this.clock = setInterval(() => {
+        this.seconds = Math.floor((performance.now() - this.started) / 1000);
+        this.cd.markForCheck();
+      }, 1000);
+      // Leave space for codec padding at the DSP's hard ten-minute limit.
+      this.limit = setTimeout(() => this.onStop(), Math.min(599700, this.maxSeconds * 1000));
+      this.cd.markForCheck();
+      this.renderScheduler.schedule();
+    } catch {
+      this.failed(signal, 'Registrazione non disponibile. Controlla il microfono e le autorizzazioni.');
+    }
   }
 
   onStop(): void {
-    this.stopRecording().subscribe();
+    const signal = this.attempt?.signal;
+    if (!signal || !this.recorder || this.processing) return;
+    const elapsed = (performance.now() - this.started) / 1000;
+    this.seconds = Math.floor(elapsed);
+    if (elapsed < Number(this.field().attrs.min_len.value)) {
+      this.failed(signal, 'Messaggio troppo breve. Registra una frase più lunga.');
+      return;
+    }
+    this.processing = true;
+    this.activeButton = null;
+    this.cd.markForCheck();
+    try {
+      this.recorder.stop();
+      this.stopMic();
+      this.limit = setTimeout(() => this.failed(signal), 150000);
+    } catch {
+      this.failed(signal);
+    }
   }
 
-  onRecorderStop(): Observable<void> {
-    return new Observable<void>((observer) => {
-      this.flow.files = [];
-
+  private async finish(fileId: string, blob: Blob, signal: AbortSignal): Promise<void> {
+    try {
+      const maxBytes = this.appData.public.node.maximum_filesize * 1024 * 1024;
+      const file = await finalizeVoice(blob, signal, maxBytes);
+      if (signal.aborted) return;
+      const flow = this.utilsService.getFlowInstance({
+        target: this.uploadUrl,
+        singleFile: !this.field().multi_entry,
+        query: {type: file.name, reference_id: fileId}
+      });
+      this.flow = flow;
+      flow.addFile(file);
+      if (flow.files.length !== 1) throw new Error('Rejected attachment');
+      (flow as any).field = this.field();
       const uploads = this.uploads();
-      if (Object.prototype.hasOwnProperty.call(uploads, this.fileInput)) {
-        delete uploads[this.fileInput];
-      }
+      uploads[this.fileInput] = flow;
+      this.preview = new AbortController();
+      window.addEventListener('message', (message: MessageEvent) => {
+        const iframe = this.viewerFrame()?.nativeElement;
+        if (!iframe || message.source !== iframe.contentWindow) return;
+        iframe.contentWindow.postMessage({tag: 'audio', blob: file}, '*');
+        this.preview?.abort();
+      }, {signal: this.preview.signal});
+      this.submissionService.setSharedData(flow);
+      this._fakeModel = 'audio';
+      this.audioPlayer = true;
+      this.isRecording = this.processing = false;
+      this.notifyFileUpload.emit(uploads);
+      this.cancelCapture();
+      this.cd.markForCheck();
+    } catch (e) {
+      this.failed(signal, e instanceof RangeError ? 'Messaggio troppo lungo. Registra un messaggio più breve.' : undefined);
+    }
+  }
 
-      if (this.seconds >= parseInt(this.field().attrs.min_len.value) && this.seconds <= parseInt(this.field().attrs.max_len.value)) {
-        this._fakeModel = "audio";
-        this.flow.addFile(this.recording_blob);
-        window.addEventListener("message", (message: MessageEvent) => {
-          const iframe = this.viewerFrame()?.nativeElement;
-          if (!iframe || message.source !== iframe.contentWindow) {
-            return;
-          }
-          const data = {
-            tag: "audio",
-            blob: this.recording_blob,
-          };
-          iframe.contentWindow.postMessage(data, "*");
-        }, { once: true });
+  private failed(signal: AbortSignal, message = 'Elaborazione audio non riuscita. Riprova o usa il canale scritto.'): void {
+    if (signal.aborted) return;
+    this.deleteRecording();
+    this.error = message;
+    this.cd.markForCheck();
+  }
 
-        this.audioPlayer = true;
-        (this.flow as any).field = this.field();
-        uploads[this.fileInput] = this.flow;
-        this.submissionService.setSharedData(this.flow);
-        this.notifyFileUpload.emit(uploads);
-      }
+  private stopMic(): void {
+    if (this.clock !== null) clearInterval(this.clock);
+    if (this.limit !== null) clearTimeout(this.limit);
+    this.clock = this.limit = null;
+    this.micStream?.getTracks().forEach(track => track.stop());
+    this.micStream = null;
+  }
 
-      this.isRecording = false;
-      this.cd.detectChanges();
-      observer.complete();
-    });
+  private releaseDevices(): void {
+    const recorder = this.recorder;
+    this.recorder = null;
+    if (recorder) {
+      recorder.ondataavailable = recorder.onstop = recorder.onerror = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+      recorder.stream.getTracks().forEach(track => track.stop());
+    }
+    const ctx = this.audioContext;
+    this.audioContext = null;
+    if (ctx && ctx.state !== 'closed') void ctx.close();
+  }
+
+  private cancelCapture(): void {
+    this.attempt?.abort();
+    this.attempt = null;
+    this.stopMic();
+    this.releaseDevices();
+    this.activeButton = null;
+    this.isRecording = this.processing = false;
   }
 
   deleteRecording(): void {
-    this.isRecording = false;
+    this.cancelCapture();
+    this.preview?.abort();
+    this.preview = null;
+    const uploads = this.uploads();
+    const flow = this.flow || uploads[this.fileInput];
+    if (flow) {
+      flow.cancel();
+      const shared = this.submissionService.getSharedData();
+      const index = shared.indexOf(flow);
+      if (index >= 0) shared.splice(index, 1);
+      delete uploads[this.fileInput];
+      this.notifyFileUpload.emit(uploads);
+    }
+    this.flow = null;
     this.audioPlayer = false;
-    this._fakeModel = "";
-    if (this.flow) {
-      this.flow.cancel();
-    }
-    this.micStream = null;
-    this.mediaRecorder = null;
+    this._fakeModel = '';
     this.seconds = 0;
-    this.audioPlayer = null;
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close();
-      this.audioContext = null;
-    }
-    this.initAudioContext()
-    this.submissionService.setSharedData(null);
-    delete this.uploads()[this.fileInput];
+    this.error = '';
+    this.cd.markForCheck();
   }
 
   protected readonly parseInt = parseInt;

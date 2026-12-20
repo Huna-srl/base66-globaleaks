@@ -2,7 +2,11 @@
 
 **This is not the official GlobaLeaks distribution.** Base66's version is based on upstream release 5.0.101 (28 October 2026), commit `f7706fc6fa5d79c53d84a553d71adb9ce69ca3e8`. Changes recorded 19 December 2026. Copyright of the original project and contributors remains unchanged; Base66 changes are available under the same GNU AGPLv3 and its upstream additional terms. See [LICENSE](../LICENSE) and upstream legal notices. No endorsement or affiliation is implied.
 
-## Sorgenti e licenza / Source code and license
+## Candidato A3+ · 20 dicembre 2026
+
+Il client di questo ramo include il registratore Base66 A3+ senza trascrizione. [Modifiche, build e test](VOICE.md). La versione backend precedente resta disponibile sotto. Per il client modificato usare l'archivio della revisione A3+ indicata nell'avviso di distribuzione.
+
+## Sorgenti e licenza / Source code and license · versione precedente
 
 Questo server utilizza una versione modificata di GlobaLeaks 5.0.101, rilasciata il 28 ottobre 2026. La versione modificata è distribuita nel rispetto della GNU AGPLv3 e delle condizioni aggiuntive GlobaLeaks. Il codice sorgente corrispondente è disponibile gratuitamente, senza autenticazione.
 

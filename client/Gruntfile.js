@@ -295,6 +295,17 @@ module.exports = function(grunt) {
     },
 
     webpack: {
+      // Base66 2026-12-20. Standalone bundle, no dynamic imports or external assets.
+      voice_worker: {
+        entry: './app/workers/base66/voice_a3plus_worker.mjs',
+        output: {
+          filename: 'base66-a3plus.worker.js',
+          path: path.resolve('build/workers/'),
+        },
+        target: 'webworker',
+        mode: 'production',
+        devtool: false,
+      },
       crypto_worker: {
         entry: {
           'crypto.worker.js': './app/workers/crypto.worker.ts',

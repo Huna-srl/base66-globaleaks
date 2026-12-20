@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Base66, 2026-12-20. Run sh base66/build-voice.sh first, then build
+# base66/Dockerfile as base66-globaleaks:5.0.101 in the same local engine.
+FROM base66-globaleaks:5.0.101
+COPY client/build/ /usr/share/globaleaks/client/
+COPY client/voice.sha256 /usr/share/globaleaks/base66-voice.sha256
+RUN cd /usr/share/globaleaks/client && sha256sum --quiet -c ../base66-voice.sha256
