@@ -11,7 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 1a80b222ec66c505284e453d3e9e2e0c3c043410
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -22,14 +21,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "1a80b222ec66c505284e453d3e9e2e0c3c043410"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p staging/js staging/workers
           cp client/build/js/*.js client/build/js/*.js.br staging/js/
           cp client/build/workers/base66-a3plus.worker.js{,.br} staging/workers/
           cd staging
           python3 - <<'PY'
           from pathlib import Path
-          import hashlib, subprocess
+          import subprocess
           paths = sorted(Path('.').rglob('*.js'))
           for p in paths:
               assert subprocess.check_output(['brotli','-dc',str(p)+'.br']) == p.read_bytes()
@@ -38,7 +37,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: base66-a3plus-1a80b222
+          name: base66-a3plus-${{ github.sha }}
           path: staging/
           if-no-files-found: error
           retention-days: 30
